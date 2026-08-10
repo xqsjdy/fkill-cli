@@ -2,6 +2,8 @@ import process from 'node:process';
 import chalk from 'chalk';
 import inquirer from 'inquirer';
 import search from '@inquirer/search';
+import select from '@inquirer/select';
+import checkbox from '@inquirer/checkbox';
 import psList from 'ps-list';
 import {numberSortDescending} from 'num-sort';
 import escExit from 'esc-exit';
@@ -92,6 +94,32 @@ const preferHeurisicallyInterestingProcesses = (a, b) => {
 const isHelperProcess = process_ => process_.name.endsWith('-helper')
 	|| process_.name.endsWith('Helper')
 	|| process_.name.endsWith('HelperApp');
+
+const groupProcessesByName = processes => {
+	const groups = new Map();
+
+	for (const process_ of processes) {
+		const group = groups.get(process_.name) ?? [];
+		group.push(process_);
+		groups.set(process_.name, group);
+	}
+
+	return groups;
+};
+
+const renderGroupForDisplay = (name, processes, memoryThreshold, cpuThreshold) => {
+	const totalCpu = processes.reduce((sum, p) => sum + (p.cpu ?? 0), 0);
+	const totalMemory = processes.reduce((sum, p) => sum + (p.memory ?? 0), 0);
+	const memory = totalMemory > memoryThreshold ? ` 🐏${renderPercentage(totalMemory)}` : '';
+	const cpu = totalCpu > cpuThreshold ? `🚦${renderPercentage(totalCpu)}` : '';
+
+	return {
+		name: `${name} ${chalk.dim(`(${processes.length})`)}${cpu}${memory}`,
+		value: {__group: true, name, processes},
+	};
+};
+
+const isGroupSelection = value => Boolean(value && typeof value === 'object' && value.__group === true);
 
 const renderPercentage = percents => {
 	const digits = Math.floor(percents * 10).toString().padStart(2, '0');
@@ -251,21 +279,91 @@ const findPortsForProcess = (processId, portToPidMap) => {
 	return ports;
 };
 
+const handleGroupSelection = async groupValue => {
+	const {name, processes: groupProcesses} = groupValue;
+	const pidList = groupProcesses.map(p => p.pid);
+
+	const action = await select({
+		message: `${name} (${groupProcesses.length} processes):`,
+		choices: [
+			{
+				name: `Kill all ${groupProcesses.length} processes`,
+				value: 'killAll',
+				description: `Kill all ${groupProcesses.length} ${name} processes at once`,
+			},
+			{
+				name: 'Select individually...',
+				value: 'selectIndividual',
+				description: 'Choose which specific processes to kill',
+			},
+			new select.Separator(),
+			{
+				name: 'Go back',
+				value: 'goBack',
+			},
+		],
+	});
+
+	if (action === 'killAll') {
+		performKillSequence(pidList);
+	} else if (action === 'selectIndividual') {
+		const choices = groupProcesses.map(p => ({
+			name: `${p.pid} ${p.cmd ?? p.name}`,
+			value: p.pid,
+			checked: false,
+		}));
+
+		const selectedPids = await checkbox({
+			message: `Select ${name} processes to kill:`,
+			choices,
+			required: false,
+		});
+
+		if (selectedPids.length > 0) {
+			performKillSequence(selectedPids);
+		}
+	}
+};
+
+const enhanceWithGroupChoices = (processList, term, flags, thresholds) => {
+	const {memoryThreshold, cpuThreshold} = thresholds;
+	if (!term || processList.length <= 1) {
+		return processList.map(p => renderProcessForDisplay(p, flags, memoryThreshold, cpuThreshold));
+	}
+
+	const groups = groupProcessesByName(processList);
+	const choices = [];
+
+	for (const [name, groupProcesses] of groups) {
+		if (groupProcesses.length >= 2) {
+			choices.push(renderGroupForDisplay(name, groupProcesses, memoryThreshold, cpuThreshold));
+		} else {
+			choices.push(renderProcessForDisplay(groupProcesses[0], flags, memoryThreshold, cpuThreshold));
+		}
+	}
+
+	return choices;
+};
+
 const listProcesses = async (processes, flags) => {
 	const memoryThreshold = flags.verbose ? 0 : 1;
 	const cpuThreshold = flags.verbose ? 0 : 3;
 	const searcher = new FuzzySearch(processes, ['name'], {caseSensitive: false});
 
-	const selectedPid = await search({
+	const selectedValue = await search({
 		message: 'Running processes:',
 		pageSize: 10,
 		async source(term = '') {
 			const matchingProcesses = filterAndSortProcesses(processes, term, searcher, flags);
-			return matchingProcesses.map(process_ => renderProcessForDisplay(process_, flags, memoryThreshold, cpuThreshold));
+			return enhanceWithGroupChoices(matchingProcesses, term, flags, {memoryThreshold, cpuThreshold});
 		},
 	});
 
-	performKillSequence(selectedPid);
+	if (isGroupSelection(selectedValue)) {
+		await handleGroupSelection(selectedValue, flags);
+	} else {
+		performKillSequence(selectedValue);
+	}
 };
 
 const init = async flags => {
@@ -284,4 +382,11 @@ const init = async flags => {
 	listProcesses(processesWithPorts, flags);
 };
 
-export {init, handleFkillError};
+export {
+	init,
+	handleFkillError,
+	groupProcessesByName,
+	renderGroupForDisplay,
+	isGroupSelection,
+	enhanceWithGroupChoices,
+};

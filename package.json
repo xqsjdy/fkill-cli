@@ -3,16 +3,17 @@
 	"version": "9.0.0",
 	"description": "Fabulously kill processes. Cross-platform.",
 	"license": "MIT",
-	"repository": "sindresorhus/fkill-cli",
-	"funding": "https://github.com/sponsors/sindresorhus",
-	"author": {
-		"name": "Sindre Sorhus",
-		"email": "sindresorhus@gmail.com",
-		"url": "https://sindresorhus.com"
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/sindresorhus/fkill-cli.git"
 	},
+	"funding": {
+		"url": "https://github.com/sponsors/sindresorhus"
+	},
+	"author": "Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)",
 	"type": "module",
 	"bin": {
-		"fkill": "./cli.js"
+		"fkill": "cli.js"
 	},
 	"sideEffects": false,
 	"engines": {
@@ -43,7 +44,9 @@
 		"proc"
 	],
 	"dependencies": {
+		"@inquirer/checkbox": "^5.2.1",
 		"@inquirer/search": "^3.2.1",
+		"@inquirer/select": "^5.2.1",
 		"chalk": "^5.6.2",
 		"cli-truncate": "^5.1.1",
 		"esc-exit": "^3.0.1",
@@ -63,5 +66,10 @@
 		"noop-process": "^5.0.0",
 		"process-exists": "^5.0.0",
 		"xo": "^1.2.3"
-	}
+	},
+	"main": "cli.js",
+	"bugs": {
+		"url": "https://github.com/sindresorhus/fkill-cli/issues"
+	},
+	"homepage": "https://github.com/sindresorhus/fkill-cli#readme"
 }

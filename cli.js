@@ -27,6 +27,7 @@ const cli = meow(`
 	Run without arguments to use the interactive mode.
 	In interactive mode, 🚦n% indicates high CPU usage and 🐏n% indicates high memory usage.
 	Supports fuzzy search in the interactive mode.
+	Filter by name to group identical processes; press enter on a group to open a sub-menu.
 
 	The process name is case-insensitive by default.
 `, {
